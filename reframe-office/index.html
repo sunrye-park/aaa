@@ -151,7 +151,7 @@ footer{font-size:13px;color:var(--sky-muted)}
     <div class="roof"><span>REFRAME BLDG.</span><span>5개 역할 · 13명</span></div>
   </main>
 
-  <footer>할 일은 이 페이지의 저장소에 보관되어 휴대폰과 PC에서 같은 내용으로 보입니다.</footer>
+  <footer id="foot">할 일은 이 페이지의 저장소에 보관되어 휴대폰과 PC에서 같은 내용으로 보입니다.</footer>
 </div>
 
 <script>
@@ -380,9 +380,22 @@ function clean(v){
 }
 const newId = () => "t" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
+/* 저장소가 없는 곳(자체 도메인)에서 처음 열 때 넣어 두는 할 일 */
+const DEFAULTS = [
+  ...[1,2,3,4,5,6,7].map(n => ["ceo", "cert", "민간자격증 등록 " + n + " (자격명 수정)"]),
+  ["ceo","reg","평생교육바우처 기관 등록"], ["ceo","reg","고용부 신규기관 등록"],
+  ["news","scout","기사거리 서치"], ["news","writer","기사 작성"], ["news","photo","사진 편집"], ["news","ad","광고 따오기"],
+  ["edu","course","교육과정 개설"], ["edu","course","수강생 관리"],
+  ["edu","pr","영업 및 홍보"], ["edu","pr","SNS 관리"], ["edu","pr","유튜브 운영"],
+  ["edu","link","전주시 평생학습관 연계"], ["edu","link","타 기관(여성인력센터 등) 연계 MOU 체결"],
+  ["media","prod","영상 제작"], ["media","bid","나라장터 등록"], ["media","bid","위탁업무 서치"],
+  ["lecture","design","수업과정 설계"], ["lecture","design","커리큘럼 만들기"], ["lecture","material","수업자료 만들기"]
+];
 function localStore(){
   const KEY = "reframe-building-tasks";
   try { Object.entries(JSON.parse(localStorage.getItem(KEY) || "{}")).forEach(([id, v]) => { const t = clean(v); if (t) tasks.set(id, t); }); } catch (e) {}
+  let stored = null; try { stored = localStorage.getItem(KEY); } catch (e) {}
+  if (stored === null) DEFAULTS.forEach(([room, agent, title], i) => tasks.set("s" + String(i + 1).padStart(2, "0"), {room, agent, title, done: false, at: i + 1}));
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(Object.fromEntries(tasks))); } catch (e) {} render(); };
   return {
     add: t => { tasks.set(newId(), t); save(); },
@@ -415,7 +428,7 @@ render();
   let db = null;
   try { db = window.claude && window.claude.use ? await window.claude.use("db") : null; } catch (e) {}
   if (db) store = dbStore(db);
-  else { store = localStore(); setStatus("이 기기에만 저장됩니다", true); render(); }
+  else { store = localStore(); setStatus("이 기기에만 저장됩니다", true); document.getElementById("foot").textContent = "할 일은 지금 쓰는 기기의 브라우저에만 저장됩니다. 다른 기기에서는 따로 보입니다."; render(); }
 })();
 
 /* 일하는 직원만 살짝 움직입니다 */
