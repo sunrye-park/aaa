@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>리프레임 빌딩</title>
+<meta name="claude:search" content="픽셀아트 5층 건물로 그린 개인 업무 운영 오피스. 층마다 역할별 방이 있고, 방을 누르면 담당 직원(에이전트)의 작업대가 열려 할 일을 추가, 완료, 수정, 삭제한다. 말풍선은 방에 남은 일의 수를 보여준다. 픽셀 오피스 대시보드, 역할별 할 일 관리판.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Do+Hyeon&family=IBM+Plex+Sans+KR:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* 배치: 해 질 녘 하늘 아래 5층 건물 단면. 층 = 역할, 층을 누르면 바로 아래 종이색 작업대가 펼쳐진다. */
+:root{
+  color-scheme: dark;
+  --night:#16222e;      /* 하늘 */
+  --frame:#0d151d;      /* 건물 골조 */
+  --paper:#f3ead6;      /* 작업대 */
+  --paper-2:#e6dabf;
+  --ink:#1c2630;
+  --ink-soft:#5b6570;
+  --sign:#ffcf4a;       /* 말풍선·간판 */
+  --done:#3f9a68;
+  --sky-text:#c9d6e0;
+  --sky-muted:#8496a5;
+  --display:"Do Hyeon","Apple SD Gothic Neo","Malgun Gothic",sans-serif;
+  --body:"IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{
+  background:var(--night);
+  background-image:linear-gradient(#1b2b3a 0, var(--night) 420px);
+  background-repeat:no-repeat;
+  color:var(--sky-text);
+  font-family:var(--body);
+  font-size:16px;
+  line-height:1.5;
+  padding:24px 16px 56px;
+}
+.wrap{max-width:720px;margin:0 auto;display:flex;flex-direction:column;gap:18px}
+header h1{
+  font-family:var(--display);font-weight:400;
+  font-size:clamp(34px,9vw,52px);line-height:1.05;margin:0;
+  color:#fff;letter-spacing:.01em;text-wrap:balance;
+}
+header p{margin:8px 0 0;color:var(--sky-muted);max-width:34em}
+.tally{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center}
+.chip{
+  font-family:var(--display);font-size:18px;
+  padding:4px 12px 3px;border:2px solid var(--frame);
+  background:#243647;color:#fff;font-variant-numeric:tabular-nums;
+}
+.chip b{font-weight:400;color:var(--sign)}
+.status{font-size:13px;color:var(--sky-muted);margin-left:auto}
+.status.warn{color:#ffb08a}
+
+/* 건물 */
+.building{background:var(--frame);padding:6px;display:flex;flex-direction:column;gap:6px}
+.roof{
+  display:flex;justify-content:space-between;align-items:center;
+  padding:6px 10px 4px;background:#243647;
+  font-family:var(--display);font-size:17px;color:var(--sign);letter-spacing:.12em;
+}
+.roof span:last-child{color:var(--sky-muted);letter-spacing:0;font-size:14px}
+.floor{display:flex;flex-direction:column}
+.room{
+  position:relative;display:block;width:100%;padding:0;border:0;
+  background:none;cursor:pointer;text-align:left;color:inherit;font:inherit;
+}
+.room canvas{
+  display:block;width:100%;height:auto;aspect-ratio:200/64;
+  image-rendering:pixelated;image-rendering:crisp-edges;
+}
+.room:focus-visible{outline:3px solid var(--sign);outline-offset:2px}
+.plate{
+  background:#243647;padding:7px 10px 6px;
+  display:flex;flex-direction:column;gap:1px;
+}
+.plate .name{font-family:var(--display);font-size:clamp(17px,4.6vw,22px);color:#fff;line-height:1.15}
+.plate .name i{font-style:normal;color:var(--sign);margin-right:8px}
+.plate .who{font-size:12.5px;color:var(--sky-text);overflow-wrap:anywhere}
+.bubble{
+  position:absolute;right:10px;top:8px;
+  font-family:var(--display);font-size:clamp(15px,4vw,19px);
+  background:var(--sign);color:var(--ink);
+  border:2px solid var(--frame);padding:2px 10px 1px;
+  font-variant-numeric:tabular-nums;
+}
+.bubble::after{
+  content:"";position:absolute;left:14px;bottom:-8px;
+  border:4px solid transparent;border-top-color:var(--frame);
+}
+.bubble.clear{background:#bfe6cc}
+.room[aria-expanded="true"] .plate{background:var(--paper)}
+.room[aria-expanded="true"] .plate .name{color:var(--ink)}
+.room[aria-expanded="true"] .plate .name i{color:#a8650f}
+.room[aria-expanded="true"] .plate .who{color:var(--ink-soft)}
+
+/* 작업대 */
+.bench{color-scheme:light;background:var(--paper);color:var(--ink);padding:14px 12px 16px;display:flex;flex-direction:column;gap:12px}
+.bench[hidden]{display:none}
+.agents{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px}
+.agent{background:#fffaf0;border:2px solid var(--ink);padding:10px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.agent-head{display:flex;gap:10px;align-items:center}
+.agent-head canvas{width:40px;height:48px;image-rendering:pixelated;image-rendering:crisp-edges;flex:none;background:var(--paper-2)}
+.agent-head h3{margin:0;font-family:var(--display);font-weight:400;font-size:20px;line-height:1.1}
+.agent-head p{margin:2px 0 0;font-size:13px;color:var(--ink-soft)}
+.agent-head .left{margin-left:auto;font-family:var(--display);font-size:16px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.tasks{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.tasks li{display:flex;align-items:flex-start;gap:8px;padding:7px 0;border-top:1px dashed #c9bda2}
+.tasks li.empty{color:var(--ink-soft);font-size:14px}
+.tasks input[type=checkbox]{width:20px;height:20px;margin:2px 0 0;accent-color:var(--done);flex:none}
+.tasks .t{flex:1;min-width:0;overflow-wrap:anywhere;font-size:15px}
+.tasks li.is-done .t{text-decoration:line-through;color:var(--ink-soft)}
+.tasks .edit{flex:1;min-width:0}
+.mini{
+  flex:none;border:0;background:none;color:var(--ink-soft);font:inherit;font-size:13px;
+  padding:2px 4px;cursor:pointer;text-decoration:underline;text-underline-offset:2px;
+}
+.mini:hover{color:var(--ink)}
+.add{display:flex;gap:6px}
+.add input,.tasks .edit{
+  font:inherit;font-size:15px;color:var(--ink);background:#fff;
+  border:2px solid var(--ink);padding:6px 8px;border-radius:0;
+}
+.add input{flex:1;min-width:0}
+.add button{
+  font-family:var(--display);font-size:17px;flex:none;
+  background:var(--ink);color:var(--paper);border:2px solid var(--ink);padding:4px 12px 3px;cursor:pointer;
+}
+.add button:hover{background:#34424f}
+button:focus-visible,input:focus-visible{outline:3px solid #2f7fd1;outline-offset:1px}
+.ground{height:10px;background:#243647}
+footer{font-size:13px;color:var(--sky-muted)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>리프레임 빌딩</h1>
+    <p>층을 누르면 그 역할을 돕는 직원들의 작업대가 열립니다. 말풍선은 그 방에 남은 일의 수입니다.</p>
+  </header>
+
+  <div class="tally">
+    <span class="chip">남은 일 <b id="n-open">0</b></span>
+    <span class="chip">끝낸 일 <b id="n-done">0</b></span>
+    <span class="status" id="status" role="status">불러오는 중입니다</span>
+  </div>
+
+  <main class="building" id="building">
+    <div class="roof"><span>REFRAME BLDG.</span><span>5개 역할 · 13명</span></div>
+  </main>
+
+  <footer>할 일은 이 페이지의 저장소에 보관되어 휴대폰과 PC에서 같은 내용으로 보입니다.</footer>
+</div>
+
+<script>
+"use strict";
+/* ---------- 방과 직원 (페이지 구조) ---------- */
+const ROOMS = [
+  {id:"ceo", floor:"5F", name:"(주)리프레임 대표실", wall:"#b9855a", floorC:"#6b4a34", prop:"cert", agents:[
+    {id:"cert", name:"도윤", role:"민간자격증 등록", hair:"#2b2320", shirt:"#27344f"},
+    {id:"reg",  name:"서하", role:"바우처·고용부 기관 등록", hair:"#5a3320", shirt:"#8a3b3b"}
+  ]},
+  {id:"news", floor:"4F", name:"리프레임 뉴스 편집장실", wall:"#8f9aa6", floorC:"#4c5560", prop:"news", agents:[
+    {id:"scout",  name:"누리", role:"기사거리 서치", hair:"#3a2a1c", shirt:"#3f7a5c"},
+    {id:"writer", name:"한글", role:"기사 작성", hair:"#1f1f24", shirt:"#c9c2b0"},
+    {id:"photo",  name:"빛나", role:"사진 편집", hair:"#7a4a22", shirt:"#b8663a"},
+    {id:"ad",     name:"가온", role:"광고 따오기", hair:"#2b2320", shirt:"#35557f"}
+  ]},
+  {id:"edu", floor:"3F", name:"리프레임평생교육원 원장실", wall:"#c7b98a", floorC:"#7a6a45", prop:"edu", agents:[
+    {id:"course", name:"다온", role:"교육과정 개설 · 수강생 관리", hair:"#3a2a1c", shirt:"#3b6f8f"},
+    {id:"pr",     name:"소리", role:"영업·홍보 · SNS · 유튜브", hair:"#8a5a2a", shirt:"#c2476a"},
+    {id:"link",   name:"이음", role:"학습관·타 기관 연계, MOU", hair:"#1f1f24", shirt:"#5f7a3a"}
+  ]},
+  {id:"media", floor:"2F", name:"프레임뷰미디어 대표실", wall:"#5d5a7a", floorC:"#33314a", prop:"media", agents:[
+    {id:"prod", name:"라온", role:"영상 제작", hair:"#c9a24a", shirt:"#2c2c34"},
+    {id:"bid",  name:"나루", role:"나라장터 등록 · 위탁업무 서치", hair:"#2b2320", shirt:"#7b5ea8"}
+  ]},
+  {id:"lecture", floor:"1F", name:"프리랜서 강사 사무실", wall:"#c98f7a", floorC:"#7a4f43", prop:"lecture", agents:[
+    {id:"design",   name:"슬기", role:"수업과정 설계 · 커리큘럼", hair:"#3a2a1c", shirt:"#2f6f6a"},
+    {id:"material", name:"마루", role:"수업자료 만들기", hair:"#5a3320", shirt:"#d0a13a"}
+  ]}
+];
+
+/* ---------- 상태 ---------- */
+const tasks = new Map();           // id -> {room, agent, title, done, at}
+let store = null;                  // {add, patch, remove}
+let openRoom = "ceo";
+try { openRoom = sessionStorage.getItem("openRoom") ?? "ceo"; } catch (e) {}
+const els = {};                    // room/agent DOM 참조
+let frame = 0;
+
+const $ = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const statusEl = document.getElementById("status");
+function setStatus(msg, warn){ statusEl.textContent = msg; statusEl.classList.toggle("warn", !!warn); }
+
+/* ---------- 픽셀 그림 ---------- */
+function shade(ctx, a){ ctx.fillStyle = "rgba(0,0,0," + a + ")"; }
+function person(ctx, x, y, a){
+  ctx.fillStyle = a.hair;  ctx.fillRect(x+2, y, 6, 3);
+  ctx.fillStyle = "#e8c39e"; ctx.fillRect(x+2, y+3, 6, 4);
+  ctx.fillStyle = a.hair;  ctx.fillRect(x+2, y+3, 1, 2);
+  ctx.fillStyle = "#1c2630"; ctx.fillRect(x+4, y+4, 1, 1); ctx.fillRect(x+6, y+4, 1, 1);
+  ctx.fillStyle = a.shirt; ctx.fillRect(x+1, y+7, 8, 6);
+}
+function prop(ctx, kind){
+  if (kind === "cert"){            // 벽에 걸린 자격증 액자 + 서류장
+    for (let i = 0; i < 3; i++){ ctx.fillStyle = "#3a2a1c"; ctx.fillRect(8+i*13, 12, 10, 8); ctx.fillStyle = "#f3ead6"; ctx.fillRect(9+i*13, 13, 8, 6); ctx.fillStyle = "#c0392b"; ctx.fillRect(15+i*13, 17, 1, 1); }
+    ctx.fillStyle = "#4a3324"; ctx.fillRect(10, 30, 26, 22);
+    ctx.fillStyle = "#c96a4a"; ctx.fillRect(12, 32, 22, 5); ctx.fillStyle = "#3f73b0"; ctx.fillRect(12, 39, 22, 5); ctx.fillStyle = "#d0a13a"; ctx.fillRect(12, 46, 22, 5);
+  } else if (kind === "news"){     // 기사 게시판 + 신문 더미
+    ctx.fillStyle = "#6b4a34"; ctx.fillRect(6, 10, 36, 22); ctx.fillStyle = "#d9c79a"; ctx.fillRect(7, 11, 34, 20);
+    const c = ["#fff","#fff","#ffcf4a","#fff","#e9a0a0","#fff"];
+    for (let i = 0; i < 6; i++){ ctx.fillStyle = c[i]; ctx.fillRect(9+(i%3)*11, 13+Math.floor(i/3)*9, 8, 7); shade(ctx,.35); ctx.fillRect(10+(i%3)*11, 15+Math.floor(i/3)*9, 6, 1); }
+    for (let i = 0; i < 5; i++){ ctx.fillStyle = i%2 ? "#e8e2d2" : "#cfc8b6"; ctx.fillRect(12, 49-i*3, 20, 3); }
+  } else if (kind === "edu"){      // 칠판 + 책장
+    ctx.fillStyle = "#6b4a34"; ctx.fillRect(6, 10, 38, 20); ctx.fillStyle = "#2f5d4a"; ctx.fillRect(8, 12, 34, 16);
+    ctx.fillStyle = "#e8f0e8"; ctx.fillRect(11, 15, 14, 1); ctx.fillRect(11, 19, 22, 1); ctx.fillRect(11, 23, 9, 1);
+    ctx.fillStyle = "#4a3324"; ctx.fillRect(12, 36, 24, 16);
+    const b = ["#c2476a","#3b6f8f","#d0a13a","#5f7a3a","#b8663a","#7b5ea8"];
+    for (let i = 0; i < 6; i++){ ctx.fillStyle = b[i]; ctx.fillRect(14+(i%6)*3.5|0, 38, 3, 6); ctx.fillRect(14+((i+2)%6)*3.5|0, 46, 3, 5); }
+  } else if (kind === "media"){    // 삼각대 카메라 + 조명
+    ctx.fillStyle = "#1c1c24"; ctx.fillRect(14, 26, 12, 8); ctx.fillStyle = "#6fb6e8"; ctx.fillRect(26, 28, 3, 4);
+    ctx.fillStyle = "#e0483a"; ctx.fillRect(15, 27, 2, 2);
+    ctx.fillStyle = "#1c1c24"; ctx.fillRect(19, 34, 2, 10); ctx.fillRect(15, 44, 2, 8); ctx.fillRect(23, 44, 2, 8); ctx.fillRect(17, 42, 6, 2);
+    ctx.fillStyle = "#f6f1dc"; ctx.fillRect(34, 12, 12, 12); ctx.fillStyle = "#1c1c24"; ctx.fillRect(39, 24, 2, 28);
+  } else {                          // 스크린 + 교탁
+    ctx.fillStyle = "#3a2a1c"; ctx.fillRect(6, 8, 40, 2); ctx.fillStyle = "#f6f1e4"; ctx.fillRect(8, 10, 36, 22);
+    ctx.fillStyle = "#2f6f6a"; ctx.fillRect(11, 13, 16, 3); shade(ctx,.3); ctx.fillRect(11, 19, 28, 1); ctx.fillRect(11, 23, 22, 1); ctx.fillRect(11, 27, 25, 1);
+    ctx.fillStyle = "#5a3d2c"; ctx.fillRect(18, 40, 16, 12); ctx.fillStyle = "#7a5540"; ctx.fillRect(16, 38, 20, 3);
+  }
+}
+function drawRoom(room){
+  const ctx = els[room.id].ctx, W = 200, H = 64;
+  ctx.fillStyle = room.wall; ctx.fillRect(0, 0, W, H);
+  shade(ctx, .08); for (let y = 8; y < 52; y += 8) ctx.fillRect(0, y, W, 1);
+  for (let y = 0; y < 52; y += 8) for (let x = (y/8%2)*16; x < W; x += 32) ctx.fillRect(x, y, 1, 8);
+  ctx.fillStyle = room.floorC; ctx.fillRect(0, 52, W, 12);
+  shade(ctx, .25); ctx.fillRect(0, 52, W, 1);
+  // 창문
+  ctx.fillStyle = "#0d151d"; ctx.fillRect(96, 6, 24, 20); ctx.fillStyle = "#f2b877"; ctx.fillRect(98, 8, 20, 16);
+  ctx.fillStyle = "#e58d6a"; ctx.fillRect(98, 18, 20, 6); ctx.fillStyle = "#0d151d"; ctx.fillRect(107, 8, 2, 16);
+  prop(ctx, room.prop);
+  // 직원과 책상
+  const n = room.agents.length, span = 104, x0 = 56;
+  room.agents.forEach((a, i) => {
+    const x = Math.round(x0 + (n === 1 ? span/2 : i * span/(n-1)) - 5);
+    const busy = els[a.id].open > 0;
+    const bob = busy && (frame + i) % 2 ? 1 : 0;
+    person(ctx, x, 33 + bob, a);
+    ctx.fillStyle = "#5a3d2c"; ctx.fillRect(x-4, 46, 18, 3); ctx.fillStyle = "#3f2a1e"; ctx.fillRect(x-3, 49, 2, 5); ctx.fillRect(x+11, 49, 2, 5);
+    ctx.fillStyle = "#1c2630"; ctx.fillRect(x+7, 40, 6, 5); ctx.fillStyle = busy ? "#8fd0f0" : "#3a4652"; ctx.fillRect(x+8, 41, 4, 3);
+    if (busy){ ctx.fillStyle = "#fff"; ctx.fillRect(x-2, 44, 5, 2); }
+    else { ctx.fillStyle = "#bfe6cc"; ctx.fillRect(x+3, 28, 1, 1); ctx.fillRect(x+4, 29, 1, 1); ctx.fillRect(x+5, 28, 1, 1); ctx.fillRect(x+6, 27, 1, 1); }
+  });
+}
+function drawFace(cv, a){
+  const ctx = cv.getContext("2d"); ctx.clearRect(0, 0, 10, 12);
+  person(ctx, 0, 0, a);
+}
+
+/* ---------- 화면 만들기 (한 번) ---------- */
+const building = document.getElementById("building");
+ROOMS.forEach(room => {
+  const floor = $("section", "floor");
+  const btn = $("button", "room"); btn.type = "button"; btn.id = "room-" + room.id;
+  btn.setAttribute("aria-controls", "bench-" + room.id);
+  const cv = $("canvas"); cv.width = 200; cv.height = 64; cv.setAttribute("aria-hidden", "true");
+  const plate = $("span", "plate");
+  const name = $("span", "name"); name.append($("i", null, room.floor), document.createTextNode(room.name));
+  plate.append(name, $("span", "who", room.agents.map(a => a.name + " · " + a.role).join("  /  ")));
+  const bubble = $("span", "bubble");
+  btn.append(cv, plate, bubble);
+
+  const bench = $("div", "bench"); bench.id = "bench-" + room.id;
+  const grid = $("div", "agents");
+  room.agents.forEach(a => {
+    const card = $("article", "agent");
+    const head = $("div", "agent-head");
+    const face = $("canvas"); face.width = 10; face.height = 12; face.setAttribute("aria-hidden", "true"); drawFace(face, a);
+    const txt = $("div"); txt.append($("h3", null, a.name), $("p", null, a.role));
+    const left = $("span", "left");
+    head.append(face, txt, left);
+    const ul = $("ul", "tasks");
+    const form = $("form", "add");
+    const input = $("input"); input.type = "text"; input.id = "add-" + room.id + "-" + a.id; input.maxLength = 120;
+    input.placeholder = a.name + "에게 맡길 일"; input.setAttribute("aria-label", a.name + "에게 맡길 일");
+    const add = $("button", null, "맡기기"); add.type = "submit";
+    form.append(input, add);
+    form.addEventListener("submit", e => {
+      e.preventDefault();
+      const title = input.value.trim(); if (!title || !store) return;
+      input.value = "";
+      store.add({room: room.id, agent: a.id, title, done: false, at: Date.now()});
+    });
+    card.append(head, ul, form);
+    grid.append(card);
+    els[a.id] = {ul, left, open: 0};
+  });
+  bench.append(grid);
+  floor.append(btn, bench);
+  building.append(floor);
+  els[room.id] = {btn, bench, bubble, ctx: cv.getContext("2d")};
+  btn.addEventListener("click", () => {
+    openRoom = openRoom === room.id ? "" : room.id;
+    try { sessionStorage.setItem("openRoom", openRoom); } catch (e) {}
+    showOpen();
+  });
+});
+building.append($("div", "ground"));
+
+function showOpen(){
+  ROOMS.forEach(r => {
+    const on = r.id === openRoom;
+    els[r.id].btn.setAttribute("aria-expanded", on ? "true" : "false");
+    els[r.id].bench.hidden = !on;
+  });
+}
+
+/* ---------- 목록 그리기 ---------- */
+let editing = false, dirty = false;
+function taskRow(id, t){
+  const li = $("li"); if (t.done) li.classList.add("is-done");
+  const cb = $("input"); cb.type = "checkbox"; cb.checked = t.done; cb.id = "cb-" + id;
+  cb.setAttribute("aria-label", t.title + " 완료");
+  cb.addEventListener("change", () => store && store.patch(id, {done: cb.checked, doneAt: cb.checked ? Date.now() : 0}));
+  const label = $("label", "t", t.title); label.htmlFor = cb.id;
+  const edit = $("button", "mini", "수정"); edit.type = "button";
+  edit.addEventListener("click", () => {
+    const inp = $("input", "edit"); inp.type = "text"; inp.value = t.title; inp.maxLength = 120; inp.id = "edit-" + id;
+    inp.setAttribute("aria-label", "할 일 이름 수정");
+    editing = true; label.replaceWith(inp); edit.hidden = true; inp.focus(); inp.select();
+    let finished = false;
+    const finish = save => {
+      if (finished) return; finished = true; editing = false;
+      const v = inp.value.trim();
+      if (save && v && v !== t.title && store) store.patch(id, {title: v});
+      dirty = false; render();
+    };
+    inp.addEventListener("keydown", e => { if (e.key === "Enter") finish(true); if (e.key === "Escape") finish(false); });
+    inp.addEventListener("blur", () => finish(true));
+  });
+  const del = $("button", "mini", "삭제"); del.type = "button";
+  del.setAttribute("aria-label", t.title + " 삭제");
+  del.addEventListener("click", () => store && store.remove(id));
+  li.append(cb, label, edit, del);
+  return li;
+}
+function render(){
+  if (editing){ dirty = true; return; }
+  const byAgent = {};
+  tasks.forEach((t, id) => { (byAgent[t.room + "/" + t.agent] ??= []).push([id, t]); });
+  let allOpen = 0, allDone = 0;
+  ROOMS.forEach(room => {
+    let roomOpen = 0;
+    room.agents.forEach(a => {
+      const list = (byAgent[room.id + "/" + a.id] ?? []).sort((x, y) => (x[1].done - y[1].done) || (x[1].at - y[1].at));
+      const open = list.filter(x => !x[1].done).length;
+      roomOpen += open; allOpen += open; allDone += list.length - open;
+      const e = els[a.id]; e.open = open;
+      e.left.textContent = open ? "남은 일 " + open : "대기 중";
+      e.ul.replaceChildren(...(list.length ? list.map(([id, t]) => taskRow(id, t)) : [$("li", "empty", "맡긴 일이 없습니다. 아래에 적어 맡겨 보세요.")]));
+    });
+    const b = els[room.id].bubble;
+    b.textContent = roomOpen ? "남은 일 " + roomOpen : "다 끝냄";
+    b.classList.toggle("clear", !roomOpen);
+    els[room.id].btn.setAttribute("aria-label", room.name + ", " + b.textContent);
+    drawRoom(room);
+  });
+  document.getElementById("n-open").textContent = allOpen;
+  document.getElementById("n-done").textContent = allDone;
+}
+
+/* ---------- 저장소 ---------- */
+function clean(v){
+  if (!v || typeof v !== "object") return null;
+  const title = String(v.title ?? "").slice(0, 200); if (!title) return null;
+  return {room: String(v.room ?? ""), agent: String(v.agent ?? ""), title, done: v.done === true, at: Number(v.at) || 0};
+}
+const newId = () => "t" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+
+function localStore(){
+  const KEY = "reframe-building-tasks";
+  try { Object.entries(JSON.parse(localStorage.getItem(KEY) || "{}")).forEach(([id, v]) => { const t = clean(v); if (t) tasks.set(id, t); }); } catch (e) {}
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(Object.fromEntries(tasks))); } catch (e) {} render(); };
+  return {
+    add: t => { tasks.set(newId(), t); save(); },
+    patch: (id, p) => { const t = tasks.get(id); if (t){ Object.assign(t, p); save(); } },
+    remove: id => { tasks.delete(id); save(); }
+  };
+}
+function dbStore(db){
+  const col = db.collection("tasks");
+  const chain = {};
+  const fail = e => setStatus(e && e.code === "invalid_argument" ? "이 계정은 보기만 할 수 있어 저장되지 않았습니다" : "저장하지 못했습니다. 잠시 뒤 다시 해 주세요", true);
+  const run = (id, fn) => { chain[id] = (chain[id] || Promise.resolve()).then(fn).then(() => setStatus("저장됨"), fail); };
+  const timer = setTimeout(() => setStatus("저장소에 아직 닿지 못했습니다. 보이는 내용이 최신이 아닐 수 있습니다", true), 10000);
+  col.onSnapshot(snap => {
+    tasks.clear();
+    snap.docs.forEach(d => { const t = clean(d.data()); if (t) tasks.set(d.id, t); });
+    if (!snap.metadata.fromCache){ clearTimeout(timer); if (!snap.metadata.hasPendingWrites) setStatus("저장됨"); }
+    render();
+  }, () => { clearTimeout(timer); setStatus("저장소 연결이 끊겼습니다. 페이지를 다시 열어 주세요", true); });
+  return {
+    add: t => { const id = newId(); run(id, () => col.doc(id).set(t)); },
+    patch: (id, p) => run(id, () => col.doc(id).update(p)),
+    remove: id => run(id, () => col.doc(id).delete())
+  };
+}
+
+showOpen();
+render();
+(async () => {
+  let db = null;
+  try { db = window.claude && window.claude.use ? await window.claude.use("db") : null; } catch (e) {}
+  if (db) store = dbStore(db);
+  else { store = localStore(); setStatus("이 기기에만 저장됩니다", true); render(); }
+})();
+
+/* 일하는 직원만 살짝 움직입니다 */
+if (!matchMedia("(prefers-reduced-motion: reduce)").matches){
+  setInterval(() => { frame++; if (!document.hidden) ROOMS.forEach(drawRoom); }, 700);
+}
+</script>
+</body>
+</html>
